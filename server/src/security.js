@@ -9,7 +9,7 @@ const TOKEN_COOKIE = 'hb_admin_token';
 const CSRF_COOKIE = 'hb_csrf_token';
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-/** Ensure every API visitor has a CSRF token cookie (safe methods only set it). */
+/** Ensure every API visitor has a CSRF token cookie and response header. */
 function provideCsrfToken(req, res, next) {
   if (!req.cookies || !req.cookies[CSRF_COOKIE]) {
     const token = crypto.randomBytes(32).toString('hex');
@@ -17,6 +17,7 @@ function provideCsrfToken(req, res, next) {
     req.cookies = { ...(req.cookies || {}), [CSRF_COOKIE]: token };
   }
   req.csrfToken = req.cookies[CSRF_COOKIE];
+  res.setHeader('X-CSRF-Token', req.csrfToken);
   next();
 }
 
