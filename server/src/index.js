@@ -69,4 +69,65 @@ function getIndexHtml() {
 }
 
 const isSecretPath = (requestPath) =>
-  requestPath === config.adminPath ||
+  requestPath === config.adminPath || requestPath.startsWith(`${config.adminPath}/`);
+
+/** Serve the SPA, adding noindex headers/tags only on the private path. */
+function serveSpa(req, res, status = 200) {
+  const html = getIndexHtml();
+  if (!html) {
+    return res.status(status).type('html').send('<!doctype html><title>404</title>');
+  }
+  if (isSecretPath(req.path)) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    return res.status(status).type('html').send(
+      html.replace('</head>', '<meta name="robots" content="noindex, nofollow"></head>')
+    );
+  }
+  return res.status(status).type('html').send(html);
+}
+
+/**
+ * Any other administrator-looking URL behaves exactly like an unknown page:
+ * the normal React 404 screen, with a 404 status and no hints about the real path.
+ */
+const adminLikePath = /^\/(admin|administrator|administratorpanel|adminpanel|wp-admin|dashboard|panel|secret|manage|control)(?:[-/]|$)/i;
+app.use((req, res, next) => {
+  if (adminLikePath.test(req.path) && !isSecretPath(req.path)) {
+    return serveSpa(req, res, 404);
+  }
+  return next();
+});
+
+if (fs.existsSync(distDir)) {
+  app.use(express.static(distDir, { index: false, maxAge: '1h' }));
+  app.get('*', (req, res) => {
+    if (req.path.startsWith('/api/')) {
+      res.status(404).json({ error: t('validation.notFound') });
+      return;
+    }
+    serveSpa(req, res, adminLikePath.test(req.path) && !isSecretPath(req.path) ? 404 : 200);
+  });
+} else {
+  app.use('/api', (_req, res) => res.status(404).json({ error: t('validation.notFound') }));
+}
+
+/** Centralised error handler with Uzbek, user-safe messages. */
+app.use((error, _req, res, _next) => {
+  if (error.code === 'LIMIT_FILE_SIZE') {
+    return res.status(400).json({ error: t('validation.uploadSize') });
+  }
+  if (error.name === 'MulterError') {
+    return res.status(400).json({ error: t('validation.uploadType') });
+  }
+  if (error.status && error.message) {
+    return res.status(error.status).json({ error: error.message });
+  }
+  console.error('[api-error]', error);
+  return res.status(500).json({ error: t('notify.saveError') });
+});
+
+const server = app.listen(config.port, '0.0.0.0', () => {
+  console.log(`API ready on http://localhost:${config.port}`);
+});
+
+module.exports = { app, server };
