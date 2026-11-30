@@ -5,7 +5,10 @@ const API_ORIGIN = (import.meta.env.VITE_API_URL || 'https://oltin-don.onrender.
 const BASE = `${API_ORIGIN}/api`;
 const CSRF_COOKIE = 'hb_csrf_token';
 
+let memoryCsrfToken = '';
+
 function cookieValue(name) {
+  if (memoryCsrfToken) return memoryCsrfToken;
   const found = document.cookie
     .split(';')
     .map((part) => part.trim())
@@ -13,11 +16,17 @@ function cookieValue(name) {
   return found ? decodeURIComponent(found.slice(name.length + 1)) : '';
 }
 
+function captureCsrf(response) {
+  const headerToken = response?.headers?.get('X-CSRF-Token');
+  if (headerToken) memoryCsrfToken = headerToken;
+}
+
 async function ensureCsrf() {
   let token = cookieValue(CSRF_COOKIE);
   if (!token) {
-    // Any GET sets the double-submit cookie; settings is always available.
-    await fetch(`${BASE}/site/settings`, { credentials: 'include' });
+    // Any GET sets the double-submit cookie and returns X-CSRF-Token header.
+    const res = await fetch(`${BASE}/site/settings`, { credentials: 'include' });
+    captureCsrf(res);
     token = cookieValue(CSRF_COOKIE);
   }
   return token;
@@ -38,6 +47,8 @@ async function request(path, { method = 'GET', body, headers = {} } = {}) {
     credentials: 'include',
     body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
   });
+
+  captureCsrf(response);
 
   let data = null;
   try {
