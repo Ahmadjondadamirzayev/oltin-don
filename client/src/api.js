@@ -1,7 +1,8 @@
 /** Thin fetch wrapper with CSRF header handling and Uzbek error messages. */
 import { t } from './i18n';
 
-const BASE = '/api';
+const API_ORIGIN = (import.meta.env.VITE_API_URL || 'https://oltin-don.onrender.com').replace(/\/$/, '');
+const BASE = `${API_ORIGIN}/api`;
 const CSRF_COOKIE = 'hb_csrf_token';
 
 function cookieValue(name) {
